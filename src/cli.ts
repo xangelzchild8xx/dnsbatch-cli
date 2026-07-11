@@ -1,4 +1,13 @@
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import {
+  createDnsLookup,
+  parseDomains,
+  parseTypes,
+  resolveBatch,
+  toCsv,
+} from './resolver.ts';
 
 export interface CliOptions {
   file: string;
@@ -51,4 +60,36 @@ Options:
   --concurrency <n>     Domains resolved at once (default: 4)
   --timeout <ms>        Per-query timeout in milliseconds (default: 5000)
   -h, --help            Show this help text`);
+}
+
+export async function run(argv: string[]): Promise<number> {
+  const options = parseCli(argv);
+  const text = await readFile(options.file, 'utf8');
+  const { domains, skipped } = parseDomains(text);
+
+  if (skipped.length > 0) {
+    console.error(`skipped ${skipped.length} invalid line(s)`);
+  }
+  if (domains.length === 0) {
+    console.error('no valid domains found');
+    return 2;
+  }
+
+  const types = parseTypes(options.types);
+  const lookup = createDnsLookup(options.timeout);
+  const rows = await resolveBatch(domains, types, lookup, options.concurrency);
+  process.stdout.write(toCsv(rows));
+  return rows.some((row) => row.error !== undefined) ? 1 : 0;
+}
+
+const entry = process.argv[1];
+if (entry && import.meta.url === pathToFileURL(entry).href) {
+  run(process.argv.slice(2))
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 2;
+    });
 }
