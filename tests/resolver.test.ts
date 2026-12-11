@@ -14,6 +14,10 @@ test('parseTypes normalizes and deduplicates', () => {
   assert.deepEqual(parseTypes('a, CNAME,A'), ['A', 'CNAME']);
 });
 
+test('parseTypes rejects empty input', () => {
+  assert.throws(() => parseTypes('  '), /at least one record type/);
+});
+
 test('parseTypes rejects unsupported values', () => {
   assert.throws(() => parseTypes('A,MX'), /unsupported record type/);
 });
